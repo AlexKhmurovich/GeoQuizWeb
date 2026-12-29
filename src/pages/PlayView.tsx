@@ -98,7 +98,7 @@ export default function PlayView(props: any) {
          const socketUrl =
             import.meta.env.VITE_SOCKET_URL ??
             (import.meta.env.PROD
-               ? "https://geoquiz.pro"
+               ? window.location.origin // geoquiz.pro redirects to www
                : "http://localhost:3000");
 
          const newSocket = io(socketUrl, {
