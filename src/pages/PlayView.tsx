@@ -68,7 +68,6 @@ export default function PlayView(props: any) {
    const [hasSubmitted, setHasSubmitted] = useState(false); // Add this new state
    const [multiplayerScore, setMultiplayerScore] = useState(0);
    const [opponentScore, setOpponentScore] = useState(0);
-   const [_showingResults, setShowingResults] = useState(false);
    const [correctAnswer, setCorrectAnswer] = useState("");
    const [waitingForResults, setWaitingForResults] = useState(false);
 
@@ -78,7 +77,6 @@ export default function PlayView(props: any) {
 
    const [timerActive, setTimerActive] = useState(false);
    const [timeLeft, setTimeLeft] = useState(5);
-   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
    useEffect(() => {
       if (gameOver && audioRef.current) {
@@ -97,13 +95,16 @@ export default function PlayView(props: any) {
    // Socket connection setup
    useEffect(() => {
       if (props.isMulti && !socket) {
-         // Use the current hostname for the socket connection
-         const socketUrl = import.meta.env.PROD
-            ? "https://geoquiz.pro"
-            : "http://localhost:3000";
+         const socketUrl =
+            import.meta.env.VITE_SOCKET_URL ??
+            (import.meta.env.PROD
+               ? "https://geoquiz.pro"
+               : "http://localhost:3000");
 
          const newSocket = io(socketUrl, {
             path: "/socket.io",
+            // Vercel Functions don't support the long-polling fallback
+            transports: ["websocket"],
          });
          setSocket(newSocket);
 
@@ -154,23 +155,15 @@ export default function PlayView(props: any) {
          });
 
          newSocket.on("newQuestion", (data) => {
-            // Ensure clean state for new question
-            setCurrentCountry(null); // Clear current country first
-            setTimeout(() => {
-               setCurrentCountry(data.country); // Set new country in next render cycle
-               setUserInput("");
-               setIsCorrect(false);
-               setIsWrong(false);
-               setTimerActive(false);
-               setHasSubmitted(false);
-               setShowingResults(false);
-               if (timerRef.current) {
-                  clearInterval(timerRef.current);
-                  timerRef.current = null;
-               }
-               setTimeLeft(5);
-               setWaitingForResults(false);
-            }, 0);
+            setCurrentCountry(data.country);
+            setUserInput("");
+            setIsCorrect(false);
+            setIsWrong(false);
+            setTimerActive(false);
+            setHasSubmitted(false);
+            setCorrectAnswer("");
+            setTimeLeft(5);
+            setWaitingForResults(false);
          });
 
          newSocket.on("opponentDisconnected", () => {
@@ -181,65 +174,8 @@ export default function PlayView(props: any) {
             setTimerActive(true);
          });
 
-         newSocket.on("answerResult", (data) => {
-            if (data.correct) {
-               setIsCorrect(true);
-            } else {
-               setIsWrong(true);
-            }
-            setMultiplayerScore(data.score);
-         });
-
-         newSocket.on("scoreUpdate", (data) => {
-            const scores = data.scores;
-            // Update opponent's score
-            const opponentId = Object.keys(scores).find(
-               (id) => id !== socket.id
-            );
-            if (opponentId) {
-               setOpponentScore(scores[opponentId]);
-            }
-         });
-
-         newSocket.on("roundResults", (data) => {
-            setShowingResults(true);
-            if (data.isCorrect) {
-               setIsCorrect(true);
-            } else {
-               setIsWrong(true);
-            }
-            setCorrectAnswer(data.correctAnswer);
-
-            // Update both scores
-            setMultiplayerScore(data.scores[socket.id]);
-            const opponentId = Object.keys(data.scores).find(
-               (id) => id !== socket.id
-            );
-            if (opponentId) {
-               setOpponentScore(data.scores[opponentId]);
-            }
-         });
-
-         newSocket.on("answerFeedback", (data) => {
-            if (data.isCorrect) {
-               setIsCorrect(true);
-            } else {
-               setIsWrong(true);
-            }
-            setMultiplayerScore(data.score);
-         });
-
-         newSocket.on("scoreUpdate", (data) => {
-            const opponentId = Object.keys(data.scores).find(
-               (id) => id !== newSocket.id
-            );
-            if (opponentId) {
-               setOpponentScore(data.scores[opponentId]);
-            }
-         });
-
          newSocket.on("roundComplete", (data) => {
-            const socketId = socket?.id || newSocket.id;
+            const socketId = newSocket.id!;
             const myResult = data.results[socketId];
             setIsCorrect(myResult?.isCorrect || false);
             setIsWrong(!myResult?.isCorrect);
@@ -254,6 +190,7 @@ export default function PlayView(props: any) {
 
             setCorrectAnswer(data.correctAnswer);
             setWaitingForResults(false);
+            setTimerActive(false);
          });
 
          // Cleanup on unmount
@@ -578,33 +515,15 @@ export default function PlayView(props: any) {
       }
    };
 
+   // Countdown display only: the server submits for players who run out of time
    useEffect(() => {
-      if (timerActive) {
-         setTimeLeft(5);
-         timerRef.current = setInterval(() => {
-            setTimeLeft((prev) => {
-               if (prev <= 1) {
-                  clearInterval(timerRef.current!);
-                  // Auto-submit when timer reaches 0
-                  if (!hasSubmitted && socket) {
-                     socket.emit("playerAnswered", userInput);
-                     setHasSubmitted(true);
-                     setWaitingForResults(true);
-                     setUserInput("");
-                  }
-                  return 0;
-               }
-               return prev - 1;
-            });
-         }, 1000);
-      }
-
-      return () => {
-         if (timerRef.current) {
-            clearInterval(timerRef.current);
-         }
-      };
-   }, [timerActive, hasSubmitted, userInput, socket]);
+      if (!timerActive) return;
+      setTimeLeft(5);
+      const interval = setInterval(() => {
+         setTimeLeft((prev) => Math.max(prev - 1, 0));
+      }, 1000);
+      return () => clearInterval(interval);
+   }, [timerActive]);
 
    const renderFeedback = () => {
       if (props.isMulti) {
@@ -1023,7 +942,9 @@ export default function PlayView(props: any) {
             <div
                className={
                   "flex flex-col items-center w-full h-full mt-4 sm:mt-8 " +
-                  (setttingsSet && (currentCountry || !props.isMulti)
+                  (setttingsSet &&
+                  !opponentDisconnected &&
+                  (currentCountry || !props.isMulti)
                      ? "block"
                      : "hidden")
                }
