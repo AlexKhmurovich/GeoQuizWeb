@@ -1,5 +1,6 @@
 {
    "version": 2,
+   "fluid": true,
    "builds": [
       {
          "src": "api/**/*.js",
