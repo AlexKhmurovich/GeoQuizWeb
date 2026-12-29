@@ -372,7 +372,41 @@ export default function PlayView(props: any) {
                `}</style>
                   </div>
                );
-            // ...existing code...
+            case "Shapes":
+               return (
+                  <div>
+                     <img
+                        src={CountryData[index]["onlineShape"]}
+                        alt="Shape"
+                        className={
+                           (gameOver ? "hidden " : "block ") +
+                           "rounded-lg w-full max-w-xs max-h-xs " +
+                           (blinkMode ? "animate-blink" : "")
+                        }
+                        key={index}
+                     />
+                     <style>{`
+                  @keyframes blink {
+                    0% { opacity: 1; }
+                    99% { opacity: 1; }
+                    100% { opacity: 0; }
+                  }
+                  .animate-blink {
+                    animation: blink ${blinkTimer}s forwards;
+                  }
+               `}</style>
+                  </div>
+               );
+            case "Anthems":
+               return (
+                  <audio
+                     ref={audioRef}
+                     controls
+                     autoPlay={setttingsSet}
+                     src={CountryData[index].onlineAnthem}
+                     className={gameOver ? "hidden " : "block "}
+                  ></audio>
+               );
             default:
                return (
                   <h1
@@ -407,8 +441,14 @@ export default function PlayView(props: any) {
          // Original single player logic
          switch (modeA) {
             case "Flags":
+            case "Shapes":
+            case "Countries":
+            case "Anthems":
                return titleize(CountryData[index].name[0]);
-            // ...existing code...
+            case "Capitals":
+               return titleize(CountryData[index].capital[0]);
+            case "Domains":
+               return titleize("." + CountryData[index].domain.toLowerCase());
             default:
                return "foo";
          }
@@ -970,12 +1010,13 @@ export default function PlayView(props: any) {
                </div>
 
                <div className="mt-8">
-                  <a href={props.mode}>
-                     <Button className="w-full bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white font-bold rounded-full transition-all duration-200 ease-in-out flex items-center justify-center h-12 hover:scale-[0.98] active:scale-[0.97]">
-                        <RotateCcw className="w-4 h-4 mr-2" />
-                        Restart Quiz
-                     </Button>
-                  </a>
+                  <Button
+                     onClick={() => window.location.reload()}
+                     className="w-full bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white font-bold rounded-full transition-all duration-200 ease-in-out flex items-center justify-center h-12 hover:scale-[0.98] active:scale-[0.97]"
+                  >
+                     <RotateCcw className="w-4 h-4 mr-2" />
+                     Restart Quiz
+                  </Button>
                </div>
             </div>
 
